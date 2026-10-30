@@ -28,18 +28,15 @@ struct ProfileView: View {
                 }
                 .padding()
             case .error(let message):
-                VStack(spacing: 16) {
-                    Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 44))
-                        .foregroundColor(.textSecondary)
-                    Text(message)
-                        .foregroundColor(.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                    Button("Retry") { Task { await viewModel.retry(handle: userHandle) } }
-                        .buttonStyle(.bordered)
-                }
-                .frame(maxWidth: .infinity, minHeight: 400)
+                EmptyStateView(
+                    icon: "exclamationmark.triangle",
+                    title: "Couldn't Load Profile",
+                    subtitle: message,
+                    action: .init(label: "Retry") {
+                        Task { await viewModel.retry(handle: userHandle) }
+                    }
+                )
+                .frame(minHeight: 400)
             }
         }
         .navigationTitle("Profile")
@@ -83,17 +80,26 @@ struct ProfileView: View {
                     ))
                     .frame(width: 80, height: 80)
 
-                Image(systemName: "person.fill")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 40, height: 40)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [.neonBlue, .neonPurple],
-                            startPoint: .top,
-                            endPoint: .bottom
+                WebImage(url: normalizeAvatarURL(user.titlePhoto ?? user.avatar)) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } placeholder: {
+                    Image(systemName: "person.fill")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 40, height: 40)
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [.neonBlue, .neonPurple],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
-                    )
+                }
+                .indicator(.activity)
+                .frame(width: 80, height: 80)
+                .clipShape(Circle())
             }
             .overlay(
                 Circle()

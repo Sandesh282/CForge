@@ -20,18 +20,14 @@ struct ContestListView: View {
                 case .loaded:
                     contentView
                 case .error(let message):
-                    VStack(spacing: 16) {
-                        Image(systemName: "wifi.slash")
-                            .font(.system(size: 44))
-                            .foregroundColor(.textSecondary)
-                        Text(message)
-                            .foregroundColor(.textSecondary)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal)
-                        Button("Retry") { Task { await viewModel.retry() } }
-                            .buttonStyle(.bordered)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    EmptyStateView(
+                        icon: "wifi.slash",
+                        title: "Couldn't Load Contests",
+                        subtitle: message,
+                        action: .init(label: "Retry") {
+                            Task { await viewModel.retry() }
+                        }
+                    )
                     .background(Color.darkBackground.ignoresSafeArea())
                 }
             }
