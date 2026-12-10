@@ -211,6 +211,12 @@ struct ContestRow: View {
 struct ContestDetailView: View {
     let contest: CFContest
 
+    @Environment(\.openURL) private var openURL
+    @State private var saving = false
+    @State private var showAlert = false
+    @State private var denied = false
+    @State private var message = ""
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -353,32 +359,104 @@ struct ContestDetailView: View {
         VStack(spacing: 12) {
             if let registrationUrl = contest.registrationUrl {
                 Link(destination: registrationUrl) {
-                    Text("Register Now")
-                        .font(.headline.weight(.bold))
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(
-                            LinearGradient(
-                                colors: [.neonBlue, .neonPurple],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                            .cornerRadius(12)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 12)
-                                    .stroke(.white.opacity(0.2), lineWidth: 1)
-                            )
-                        )
-                        .foregroundColor(.white)
-                        .shadow(color: .neonBlue.opacity(0.4), radius: 8, x: 0, y: 4)
+                    neonLabel("Register Now")
                 }
             } else {
                 Button("Registration Closed") {}
                     .disabled(true)
                     .buttonStyle(PrimaryButtonStyle())
             }
+            if contest.startTime > Date() && contest.durationSeconds > 0 {
+                Button {
+                    guard !saving else { return }
+                    saving = true
+                    Task { await saveContest() }
+                } label: {
+                    neonLabel("Add to Calendar")
+                }
+                .disabled(saving)
+            }
         }
         .padding(.top, 8)
+        .alert("Calendar", isPresented: $showAlert) {
+            if denied {
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } else {
+                Button("OK") {}
+            }
+        } message: {
+            Text(message)
+        }
+    }
+
+    @MainActor
+    private func saveContest() async {
+        let store = EKEventStore()
+        defer {
+            saving = false
+            showAlert = true
+        }
+        denied = false
+        do {
+            guard try await store.requestWriteOnlyAccessToEvents() else {
+                explainAccess()
+                return
+            }
+            guard let calendar = store.defaultCalendarForNewEvents, calendar.allowsContentModifications else {
+                message = "No writable default calendar is available."
+                return
+            }
+            let event = Self.makeEvent(for: contest, in: store)
+            event.calendar = calendar
+            try store.save(event, span: .thisEvent)
+            message = "Contest added to Calendar."
+        } catch {
+            let status = EKEventStore.authorizationStatus(for: .event)
+            if status == .restricted || status == .denied {
+                explainAccess()
+            } else {
+                message = "Couldn’t add the contest. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func explainAccess() {
+        denied = EKEventStore.authorizationStatus(for: .event) == .denied
+        message = denied ? "Allow calendar access in Settings to add this contest."
+                         : "Calendar access is restricted on this device."
+    }
+
+    static func makeEvent(for contest: CFContest, in store: EKEventStore) -> EKEvent {
+        let event = EKEvent(eventStore: store)
+        event.title = contest.name
+        event.startDate = contest.startTime
+        event.endDate = contest.startTime.addingTimeInterval(TimeInterval(contest.durationSeconds))
+        event.addAlarm(EKAlarm(relativeOffset: -900))
+        return event
+    }
+
+    private func neonLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.headline.weight(.bold))
+            .frame(maxWidth: .infinity)
+            .padding()
+            .background(
+                LinearGradient(
+                    colors: [.neonBlue, .neonPurple],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .cornerRadius(12)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(.white.opacity(0.2), lineWidth: 1)
+                )
+            )
+            .foregroundColor(.white)
+            .shadow(color: .neonBlue.opacity(0.4), radius: 8, x: 0, y: 4)
     }
 }
 
